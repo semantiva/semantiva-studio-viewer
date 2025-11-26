@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased] - TBD
 
+### Added
+- **Core migration adapters** for inspection, trace, and run-space handling:
+  - `core_migration.inspection_adapter.build_pipeline_view` wraps Semantiva's inspection APIs and passes through `identity` and `pipeline_spec_canonical` unchanged.
+  - `core_migration.trace_adapter.load_trace_aggregator` and `RunIndex` centralize SER ingestion and run-level indexing.
+  - `core_migration.runspace_adapter.build_runspace_index` / `RunSpaceIndex` expose run-space launches and run metadata using the legacy launch-detail shape expected by the viewer.
+- **Full-stack adapter tests** to protect inspection and run-space contracts:
+  - Contract tests for `launch_details` payload shape.
+  - HTTP tests for `/api/pipeline` and run-space endpoints (`/api/runspace/launches`, `/api/runspace/runs`, `/api/runspace/launch_details`).
+- **Export pipeline smoke test** using a realistic Semantiva examples pipeline (`pipeline_export_real.yaml`) to ensure `export_pipeline` continues to produce valid standalone HTML.
+
+### Changed
+- **Core trace indices** (`CoreTraceIndex`, `MultiTraceIndex`, and `TraceIndexWithRunSpace`) now delegate to the new core-migration adapters instead of duplicating IO and aggregation logic.
+- **Pipeline API**: `/api/pipeline` now uses `build_pipeline_view` (and Semantiva's inspection payload) as the single source of truth, and never emits runtime identifiers in inspection mode.
+
+## [0.2.0] - First functional release (Semantiva 0.5.0)
+
 ### Fixed
 - **Identity Handling**: Removed local identity recomputation; no runtime IDs (`pipeline_id`, `run_id`) in inspection mode
   - `/api/pipeline` now uses official identity from `semantiva.inspection.build()` (YAML SSOT)

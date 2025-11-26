@@ -1,0 +1,21 @@
+extensions: ["semantiva-examples"]
+
+pipeline:
+  context:
+    seed: 7
+  nodes:
+    - processor: FloatValueDataSource
+      parameters:
+        value: 1.5
+    - processor: FloatAddOperation
+      parameters:
+        addend: 3.0
+    - processor: FloatCollectValueProbe
+      context_key: initial_sum
+    - processor: FloatMultiplyOperation
+      parameters:
+        factor: 2.0
+    - processor: FloatCollectValueProbe
+      context_key: scaled_value
+    - processor: template:"result_{scaled_value}_seed_{seed}.txt":path
+    - processor: FloatTxtFileSaver

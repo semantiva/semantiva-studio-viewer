@@ -92,10 +92,32 @@ The initial target layout (subject to iteration) is:
         `trace_index_with_runspace.TraceIndexWithRunSpace`.
     - Provides pure-Python structures describing launches, attempts,
       run indices, and planner metadata.
-    - Clearly separates **aggregator-derived fields** (e.g. `spec_id`,
-      identities, completeness) from **SER-derived decorations** (e.g.
-      `run_space_index`, `combine_mode`, planner metadata) so semantics are
-      not duplicated outside `TraceAggregator`.
+  - Clearly separates **aggregator-derived fields** (e.g. `spec_id`,
+    identities, completeness) from **SER-derived decorations** (e.g.
+    `run_space_index`, `combine_mode`, planner metadata) so semantics are
+    not duplicated outside `TraceAggregator`.
+
+## Current adapters
+
+These adapters are now available and designed to migrate into Semantiva Core
+with minimal changes:
+
+- `build_pipeline_view(config)` – composition over Semantiva's inspection APIs
+  (`build_pipeline_inspection`, `validate_pipeline`, `json_report`, and
+  `build_inspection_payload`). Identity and `pipeline_spec_canonical` are passed
+  through unchanged.
+- `load_trace_aggregator(path)` – canonical SER loader for JSONL and JSON array
+  traces; stores lightweight event buffers alongside the returned
+  `TraceAggregator`.
+- `build_run_index(agg)` – wraps `TraceAggregator` with JSON-serializable
+  metadata helpers for runs, summaries, and node events.
+- `build_runspace_index(trace_path, agg)` – centralizes run-space launch
+  discovery and metadata extraction, keeping aggregator-derived fields separate
+  from SER-derived decorations.
+  - `RunSpaceIndex.launch_details(launch_id, attempt)` returns the legacy
+    launch-detail payload used by the viewer's HTTP API, including
+    `spec_id`, `combine_mode`, `planned_run_count`, `max_runs_limit`,
+    `inputs_id`, `fingerprints`, and `planner_meta`.
 
 Over time, we will:
 
