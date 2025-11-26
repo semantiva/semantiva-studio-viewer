@@ -26,9 +26,7 @@ from fastapi.responses import FileResponse
 # Register run-space API router
 from semantiva import Pipeline, load_pipeline_from_yaml
 from semantiva.inspection import (
-    build,
     build_pipeline_inspection,
-    json_report,
     summary_report,
     extended_report,
 )
@@ -53,14 +51,17 @@ def _ensure_trace_loaded():
     try:
         trace_file = Path(trace_path)
         if trace_file.exists() and trace_file.is_file():
-            # Load traces via Core-backed adapter (per-run only; no run-space)
+            from .core_migration.trace_adapter import (
+                build_run_index,
+                load_trace_aggregator,
+            )
             from .core_trace_index import MultiTraceIndex
-
-            app.state.trace_index = MultiTraceIndex.from_json_or_jsonl(trace_path)
-            print(f"Lazy-loaded SER file: {trace_path}")
-
-            # Also initialize run-space aware index
             from .trace_index_with_runspace import TraceIndexWithRunSpace
+
+            agg = load_trace_aggregator(trace_path)
+            run_index = build_run_index(agg)
+            app.state.trace_index = MultiTraceIndex(run_index)
+            print(f"Lazy-loaded SER file: {trace_path}")
 
             app.state.runspace_index = TraceIndexWithRunSpace(
                 app.state.trace_index, trace_path
@@ -100,27 +101,13 @@ def build_pipeline_json(config: list[dict]) -> dict:
         (semantic_id, config_id, run_space.spec_id) and json_report() for visualization.
         Never emits runtime IDs (pipeline_id, run_id) in inspection mode.
     """
-    # Use the Semantiva's inspection system for consistent data generation
-    inspection = build_pipeline_inspection(config)
+    from .core_migration.inspection_adapter import build_pipeline_view
 
-    # Run validation to populate errors in the inspection (but don't raise exceptions here)
-    try:
-        from semantiva.inspection.validator import validate_pipeline
+    view = build_pipeline_view(config)
+    result = jsonable_encoder(view.get("json_report", {}))
 
-        validate_pipeline(inspection)
-    except Exception:
-        # Validation failed, but errors are now populated in the inspection data
-        pass
-
-    # Convert inspection data to JSON format suitable for web visualization
-    # and normalize via jsonable_encoder to ensure full JSON-serializability
-    result = jsonable_encoder(json_report(inspection))
-
-    # CRITICAL: Get identity from inspection.build() - the ONLY official source
-    identity_payload = build(config)
-    if "identity" in identity_payload:
-        result["identity"] = identity_payload["identity"]
-        # Ensure run_space exists and inputs_id is None at inspection (never available)
+    if "identity" in view:
+        result["identity"] = view["identity"]
         if (
             "run_space" not in result["identity"]
             or result["identity"]["run_space"] is None
@@ -128,9 +115,11 @@ def build_pipeline_json(config: list[dict]) -> dict:
             result["identity"]["run_space"] = {}
         result["identity"]["run_space"]["inputs_id"] = None
 
-    # If build() carries pipeline_spec_canonical, prefer it
-    if "pipeline_spec_canonical" in identity_payload:
-        result["pipeline_spec_canonical"] = identity_payload["pipeline_spec_canonical"]
+    if "pipeline_spec_canonical" in view:
+        result["pipeline_spec_canonical"] = view["pipeline_spec_canonical"]
+
+    if "required_context_keys" in view:
+        result["required_context_keys"] = view["required_context_keys"]
 
     return result
 
@@ -468,11 +457,15 @@ def serve_pipeline(
             elif not trace_file.is_file():
                 print(f"Warning: Trace path is not a file: {trace_jsonl}")
             else:
-                # Load traces via Core-backed adapter (per-run only; no run-space)
                 print(f"Loading SER file: {trace_jsonl}")
+                from .core_migration.trace_adapter import (
+                    build_run_index,
+                    load_trace_aggregator,
+                )
                 from .core_trace_index import MultiTraceIndex
 
-                app.state.trace_index = MultiTraceIndex.from_json_or_jsonl(trace_jsonl)
+                agg = load_trace_aggregator(trace_jsonl)
+                app.state.trace_index = MultiTraceIndex(build_run_index(agg))
                 runs = app.state.trace_index.list_runs()
                 if len(runs) > 1:
                     print(
